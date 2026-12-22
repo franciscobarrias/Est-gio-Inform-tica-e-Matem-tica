@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Plataforma GBM — testes da API",
-    "description": "Testes da API do protótipo. Antes de correr: «npm run seed» e «npm start» (servidor em http://localhost:3000). Corre a coleção inteira com o Runner, pela ordem das pastas.",
+    "description": "Testes da API do protótipo. Antes de correr: «npm run seed» e «npm run dev» (servidor em http://localhost:3000). Corre a coleção inteira com o Runner, pela ordem das pastas.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -1785,4 +1785,4 @@
       ]
     }
   ]
-}
+}

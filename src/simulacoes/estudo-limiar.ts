@@ -55,7 +55,10 @@ function mediana(valores: number[]): number {
   return ordenados.length % 2 ? ordenados[meio] : (ordenados[meio - 1] + ordenados[meio]) / 2;
 }
 
-function detetar(scores: number[], variante: Variante): number | null {
+// Índice do primeiro registo com alarme a partir do índice `desde` (nunca antes de terminar a linha de base),
+// ou null se não houver alarme. O doente continua a ser acompanhado depois de um alarme, por isso a deteção
+// da progressão procura o primeiro alarme a partir de INICIO_PROGRESSAO, mesmo que tenha havido falsos alarmes antes.
+function primeiroAlarme(scores: number[], variante: Variante, desde = 0): number | null {
   const base = mediana(scores.slice(0, variante.tamanhoBase));
   const mad = mediana(scores.slice(0, variante.tamanhoBase).map(valor => Math.abs(valor - base)));
   const limiar = Math.max(5, base * 0.1, variante.fatorMad * mad);
@@ -66,7 +69,7 @@ function detetar(scores: number[], variante: Variante): number | null {
       ? delta >= limiar
       : base < 100 && delta / (100 - base) >= variante.relativo;
     acimaConsecutivos = ultrapassa ? acimaConsecutivos + 1 : 0;
-    if (acimaConsecutivos >= (variante.persistencia ?? 1)) return indice;
+    if (indice >= desde && acimaConsecutivos >= (variante.persistencia ?? 1)) return indice;
   }
   return null;
 }
@@ -74,16 +77,23 @@ function detetar(scores: number[], variante: Variante): number | null {
 function executar(): void {
   const coorteEstavel = criarCoorte(true, 20261102);
   const coorteProgressiva = criarCoorte(false, 20261103);
-  const mesesPorDoente = REGISTOS_SEMANAIS * 7 / 30.4375;
   const resultados = VARIANTES.map(variante => {
-    const falsosAlarmes = coorteEstavel.filter(scores => detetar(scores, variante) !== null).length;
+    // Doentes estáveis com pelo menos um falso alarme ao longo do ano (qualquer alarme é falso nesta coorte).
+    const estaveisComFalsoAlarme = coorteEstavel.filter(scores => primeiroAlarme(scores, variante) !== null).length;
+    // Doentes que pioram e que já tinham dado um falso alarme antes de começarem a piorar.
+    const progressivosComFalsoAlarmeAntes = coorteProgressiva.filter(scores => {
+      const indice = primeiroAlarme(scores, variante);
+      return indice !== null && indice < INICIO_PROGRESSAO;
+    }).length;
+    // Deteção: primeiro alarme a partir do início da progressão.
     const deteccoes = coorteProgressiva
-      .map(scores => detetar(scores, variante))
-      .filter((indice): indice is number => indice !== null && indice >= INICIO_PROGRESSAO);
+      .map(scores => primeiroAlarme(scores, variante, INICIO_PROGRESSAO))
+      .filter((indice): indice is number => indice !== null);
     const temposDias = deteccoes.map(indice => (indice - INICIO_PROGRESSAO) * 7);
     return {
       variante: variante.nome,
-      falsosPorDoenteMes: falsosAlarmes / (COORTE_POR_GRUPO * mesesPorDoente),
+      estaveisComFalsoAlarme: estaveisComFalsoAlarme / COORTE_POR_GRUPO,
+      progressivosComFalsoAlarmeAntes,
       taxaDetecao: deteccoes.length / COORTE_POR_GRUPO,
       medianaDiasAteDetecao: temposDias.length ? mediana(temposDias) : null,
       diasSemCamadaScore: variante.tamanhoBase * 7
@@ -97,7 +107,10 @@ function executar(): void {
       ruido: 'Normal independente, desvio-padrão uniforme entre 2 e 5 pontos',
       progressao: `Aumento linear aleatório após a semana ${INICIO_PROGRESSAO}`,
       pressupostoVariacaoRelativa: '10% do intervalo restante até 100',
-      diasSemScore: 'k primeiros registos semanais, assumindo uma submissão por semana'
+      diasSemScore: 'k primeiros registos semanais, assumindo uma submissão por semana',
+      estaveisComFalsoAlarme: 'proporção de doentes estáveis com pelo menos um alarme ao longo do ano',
+      progressivosComFalsoAlarmeAntes: `n.º de doentes que pioram com um alarme antes da semana ${INICIO_PROGRESSAO}`,
+      taxaDetecao: `proporção de doentes que pioram com um alarme a partir da semana ${INICIO_PROGRESSAO}`
     },
     resultados
   }, null, 2));
